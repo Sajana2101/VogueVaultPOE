@@ -1,0 +1,73 @@
+﻿@model CircuitCentralPOE.Models.CustomerEntity
+
+@{
+    ViewData["Title"] = "Delete Customer";
+}
+
+<!-- Background Video -->
+<video class="background-video" autoplay muted loop playsinline style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1;">
+    <source src="~/videos/customerb-bg.mp4" type="video/mp4" />
+    Your browser does not support the video tag.
+</video>
+
+
+<div class="delete-customer-page container my-5" style="position: relative; z-index: 1;">
+    <div class="mb-4">
+        <h2 class="page-header display-4 text-white">Delete Customer</h2>
+    </div>
+<div class="form-container shadow-sm rounded p-4" style="background-color: rgba(0,0,0,0.7);">
+        <div class="alert alert-warning alert-dismissible fade show" role="alert">
+            Are you sure you want to delete this customer?
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover text-white">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Field</th>
+                        <th>Value</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Name</td>
+                        <td>@Model.Name</td>
+                    </tr>
+                    <tr>
+                        <td>Email</td>
+                        <td>@Model.Email</td>
+                    </tr>
+                    <tr>
+                        <td>PhoneNumber</td>
+                        <td>@Model.PhoneNumber</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="d-flex gap-2 mt-3">
+            <form asp-action="Delete" method="post">
+                <input type="hidden" name="id" value="@Model.RowKey" />
+                <button type="submit" class="btn btn-dark btn-lg">Delete</button>
+            </form>
+            <a class="btn btn-dark btn-lg" asp-action="Index">Cancel</a>
+        </div>
+    </div>
+</div>
+
+<style>
+    .btn-dark:hover {
+        background-color: rgba(255, 255, 255, 0.1);
+        color: #fff;
+    }
+
+    .form-container {
+        box-shadow: 0 0 15px rgba(0,0,0,0.5);
+    }
+</style>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
+

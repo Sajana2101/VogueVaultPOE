@@ -1,0 +1,67 @@
+﻿@model CircuitCentralPOE.Models.CustomerEntity
+
+@{
+    ViewData["Title"] = "Customer Details";
+}
+
+<!-- Background Video -->
+<video class="background-video" autoplay muted loop playsinline style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1;">
+    <source src="~/videos/customerb-bg.mp4" type="video/mp4" />
+    Your browser does not support the video tag.
+</video>
+
+
+<div class="details-customer-page container my-5" style="position: relative; z-index: 1;">
+    <div class="mb-4">
+        <h2 class="page-header display-4 text-white">Customer Details</h2>
+    </div>
+<div class="form-container shadow-sm rounded p-4" style="background-color: rgba(0,0,0,0.7);">
+
+        <div class="table-responsive">
+            <table class="table table-hover text-white">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Field</th>
+                        <th>Value</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Name</td>
+                        <td>@Model.Name</td>
+                    </tr>
+                    <tr>
+                        <td>Email</td>
+                        <td>@Model.Email</td>
+                    </tr>
+                    <tr>
+                        <td>PhoneNumber</td>
+                        <td>@Model.PhoneNumber</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="mt-3 d-flex flex-wrap gap-2">
+            <a class="btn btn-dark btn-lg" asp-action="Edit" asp-route-id="@Model.RowKey">Edit</a>
+            <a class="btn btn-dark btn-lg" asp-action="Delete" asp-route-id="@Model.RowKey">Delete</a>
+            <a class="btn btn-dark btn-lg" asp-action="Index">Back to List</a>
+        </div>
+    </div>
+</div>
+
+<style>
+    .btn-dark:hover {
+        background-color: rgba(255, 255, 255, 0.1);
+        color: #fff;
+    }
+
+    .form-container {
+        box-shadow: 0 0 15px rgba(0,0,0,0.5);
+    }
+</style>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
+

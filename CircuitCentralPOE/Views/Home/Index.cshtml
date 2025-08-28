@@ -1,0 +1,228 @@
+﻿@model IEnumerable<CircuitCentralPOE.Models.ProductEntity>
+
+@{
+    ViewData["Title"] = "Home Page";
+}
+
+@*Hero Section with Video Background*@
+<section class="hero-section" style="position: relative; height: 65vh; overflow: hidden; text-align: center; color: white;">
+    <video autoplay muted loop playsinline class="hero-video"
+           style="position: absolute; top:0; left:0; width:100%; height:100%; object-fit:cover; z-index:-1;">
+        <source src="~/videos/home-bg.mp4" type="video/mp4" />
+    </video>
+    <div class="overlay" style="position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.5); z-index:-1;"></div>
+    <div class="container d-flex flex-column justify-content-center align-items-center h-100">
+        <h1 class="display-3 fw-light">Welcome to Circuit-Central</h1>
+        <p class="lead">Your one-stop solution for electronic orders, products, and services.</p>
+        <div class="mt-4 d-flex justify-content-center flex-wrap gap-3">
+            <a href="/Products" class="btn btn-custom">Products</a>
+            <a href="/Orders" class="btn btn-custom">Orders</a>
+            <a href="/Customers" class="btn btn-custom">Customers</a>
+        </div>
+    </div>
+</section>
+
+@*Call to Product Section*@
+<section id="cta" class="bg-white text-black text-center" style="padding: 1rem 0;">
+    <div class="container">
+        <h2 class="mb-3">Ready to Explore Our Products?</h2>
+        <p class="mb-4">Browse our extensive catalog and place your order today!</p>
+        <a href="/Products" class="btn btn-light btn-lg">Shop Now</a>
+    </div>
+</section>
+
+<script>
+    const heroVideo = document.querySelector('.hero-video');
+    heroVideo.addEventListener('ended', () => {
+        heroVideo.currentTime = 0;
+        heroVideo.play();
+    });
+</script>
+
+@*Display Products Section*@
+<section id="home-products" class="py-5 bg-light">
+    <div class="container position-relative">
+        <button class="slider-arrow left-arrow">&#10094;</button>
+        <button class="slider-arrow right-arrow">&#10095;</button>
+
+        <div class="product-slider d-flex overflow-auto">
+            @foreach (var product in Model.Take(10))
+            {
+                <div class="product-card me-3" style="flex: 0 0 33.33%;">
+                    <a href="/Products/Details/@product.RowKey" class="text-decoration-none">
+                        <div class="card shadow-sm border-0 h-100" style="background-color: white; color: black;">
+                            <img src="@(string.IsNullOrEmpty(product.ImageBlobUrl) ? "/images/placeholder.png" : product.ImageBlobUrl)"
+                                 class="card-img-top" style="object-fit: contain; height: 200px; width: 100%; border-bottom: 1px solid rgba(0,0,0,0.1);" />
+                            <div class="card-body text-center">
+                                <h5 class="card-title">@product.Name</h5>
+                                <p class="fw-bold">R @(Math.Floor(product.Price) + 0.99)</p>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+@*Why Choose Us Section*@
+<section id="why-choose-us" class="py-5 bg-black">
+    <div class="container">
+        <h2 class="text-center text-white mb-4">Why Choose Us</h2>
+        <div class="row text-center g-4 text-white">
+            <div class="col-md-4 feature-card">
+                <i class="fa fa-truck fa-3x mb-3 text-primary"></i>
+                <h5>Fast Delivery</h5>
+                <p>We ensure quick and reliable delivery for all your orders.</p>
+            </div>
+            <div class="col-md-4 feature-card">
+                <i class="fa fa-shield fa-3x mb-3 text-primary"></i>
+                <h5>Secure Transactions</h5>
+                <p>Your data and payments are fully protected with us.</p>
+            </div>
+            <div class="col-md-4 feature-card">
+                <i class="fa fa-thumbs-up fa-3x mb-3 text-primary"></i>
+                <h5>Trusted Service</h5>
+                <p>We provide quality products and support that you can count on.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+@* About Us Section *@
+<section id="about-us" class="py-5">
+    <div class="container">
+        <h2 class="text-center mb-4">About Us</h2>
+        <div class="row align-items-center">
+            <div class="col-md-6 text-center">
+                <img src="~/images/AboutUs.png" class="img-fluid rounded shadow w-75" alt="About Us Image" />
+            </div>
+            <div class="col-md-6">
+                <p class="lead">
+                    Circuit-Central is your trusted destination for high-quality electronics.
+                    We specialize in laptops, smartphones, tablets, and accessories, providing a seamless shopping experience for tech enthusiasts and everyday users alike.
+                </p>
+                <p>
+                    Our mission is to offer reliable, innovative, and affordable electronics solutions that help you stay connected, productive, and entertained.
+                </p>
+                <a class="btn btn-primary mt-3">Get in Touch</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+
+@*Custome Styles*@
+<style>
+    .product-card:hover {
+        transform: translateY(-5px);
+        transition: 0.3s;
+        box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+    }
+
+    .btn-custom {
+        background: rgba(255,255,255,0.2);
+        color: white;
+        border: 2px solid rgba(255,255,255,0.5);
+        border-radius: 50px;
+        padding: 12px 30px;
+        font-size: 1.2rem;
+        transition: all 0.3s ease;
+    }
+
+        .btn-custom:hover {
+            background: rgba(255,255,255,0.4);
+            border-color: rgba(255,255,255,0.8);
+            color: white;
+            transform: translateY(-2px);
+        }
+
+    .gallery-img {
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+        cursor: pointer;
+    }
+
+        .gallery-img:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+        }
+
+    .feature-card {
+        padding: 20px;
+        border-radius: 10px;
+        transition: transform 0.3s ease, background-color 0.3s ease, box-shadow 0.3s ease;
+        cursor: pointer;
+    }
+
+        .feature-card:hover {
+            transform: translateY(-5px);
+            background-color: rgba(0, 123, 255, 0.05);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+        }
+
+            .feature-card:hover h5,
+            .feature-card:hover p,
+            .feature-card:hover i {
+                color: #007bff;
+            }
+
+            .feature-card:hover i {
+                transform: scale(1.2);
+                transition: transform 0.3s ease;
+            }
+
+    h1.display-3 {
+        color: #fff; 
+        text-shadow: 0 0 10px #fff; 
+    }
+
+    .product-slider {
+        scroll-behavior: smooth;
+        padding-bottom: 10px;
+    }
+
+        .product-slider::-webkit-scrollbar {
+            display: none;
+        }
+
+    .slider-arrow {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        background-color: rgba(0,0,0,0.5);
+        border: none;
+        color: white;
+        font-size: 2rem;
+        padding: 0.2rem 0.5rem;
+        cursor: pointer;
+        z-index: 10;
+        border-radius: 4px;
+    }
+
+    .left-arrow {
+        left: -10px;
+    }
+
+    .right-arrow {
+        right: -10px;
+    }
+
+    .slider-arrow:hover {
+        background-color: rgba(0,0,0,0.8);
+    }
+</style>
+
+@*Script to enable actions*@
+<script>
+    const slider = document.querySelector('.product-slider');
+    const leftArrow = document.querySelector('.left-arrow');
+    const rightArrow = document.querySelector('.right-arrow');
+
+    leftArrow.addEventListener('click', () => {
+        slider.scrollBy({ left: -300, behavior: 'smooth' });
+    });
+
+    rightArrow.addEventListener('click', () => {
+        slider.scrollBy({ left: 300, behavior: 'smooth' });
+    });
+</script>

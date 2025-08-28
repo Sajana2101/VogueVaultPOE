@@ -1,0 +1,90 @@
+﻿@model IEnumerable<CircuitCentralPOE.Models.OrderEntity>
+
+@{
+    ViewData["Title"] = "Orders";
+    var customers = ViewBag.Customers as IDictionary<string, string>;
+    var products = ViewBag.Products as IDictionary<string, string>;
+}
+
+<video autoplay muted loop playsinline id="background-video"
+       style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1;">
+    <source src="~/videos/order-bg.mp4" type="video/mp4" />
+    Your browser does not support the video tag.
+</video>
+
+<div class="text-center mb-5">
+    <h1 class="display-3 text-white fw-light">Orders</h1>
+    <h4 class="text-white fw-light mb-4">Stay on top of every order with ease</h4>
+    <a class="btn btn-dark btn-lg mt-3" asp-action="Create">+ Create Orders</a>
+</div>
+
+    @if (TempData["Message"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            @TempData["Message"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+
+    <div class="table-container shadow-sm rounded p-3" style="background-color: rgba(0,0,0,0.7);">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle text-white">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Customer</th>
+                        <th>Product</th>
+                        <th>Order Date</th>
+                        <th class="text-center">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @*Incase Customer is Deleted or Product is Deleted*@
+                    @foreach (var order in Model)
+                    {
+                        <tr>
+                            <td class="fw-bold">
+                                @(customers != null && !string.IsNullOrEmpty(order.CustomerId) && customers.ContainsKey(order.CustomerId)
+                                                            ? customers[order.CustomerId]
+                                                            : "Unknown Customer")
+                                                                             </td>
+                                                                             <td>
+                                @(products != null && !string.IsNullOrEmpty(order.ProductId) && products.ContainsKey(order.ProductId)
+                                                            ? products[order.ProductId]
+                                                            : "Unknown Product")
+                        </td>
+                        <td>
+                            @order.OrderDateUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                        </td>
+                        <td class="text-center">
+                            <a class="btn btn-dark btn-sm me-1" asp-action="Details" asp-route-id="@order.RowKey">Details</a>
+                            <a class="btn btn-dark btn-sm me-1" asp-action="Edit" asp-route-id="@order.RowKey">Edit</a>
+                            <a class="btn btn-dark btn-sm" asp-action="Delete" asp-route-id="@order.RowKey">Delete</a>
+                        </td>
+                    </tr>
+                                        }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<style>
+    .table-container {
+        border: none;
+    }
+
+    .btn-dark:hover {
+        background-color: rgba(255, 255, 255, 0.1);
+        color: #fff;
+    }
+
+    .table-container {
+        box-shadow: 0 0 15px rgba(0,0,0,0.5);
+    }
+
+    h1.display-3 {
+        color: #fff; 
+        text-shadow: 0 0 10px #fff; 
+    }
+
+</style>
