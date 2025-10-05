@@ -1,7 +1,32 @@
-﻿@model CircuitCentralPOE.Models.OrderEntity
+﻿@model ClassLibraryCircuitCentral.Models.OrderEntity
 
 @{
     ViewData["Title"] = "Delete Order";
+
+    // defensive grab of viewbag values (may be null)
+    string customerName = ViewBag.CustomerName as string ?? "Unknown";
+    string productName = ViewBag.ProductName as string ?? "Unknown";
+
+    // compute safe display for order date
+    string orderDateDisplay;
+    if (Model == null)
+    {
+        orderDateDisplay = "N/A";
+    }
+    else
+    {
+        // if OrderDateUtc is the default value, show N/A
+        try
+        {
+            var dt = Model.OrderDateUtc;
+            if (dt == default) orderDateDisplay = "N/A";
+            else orderDateDisplay = dt.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+        }
+        catch
+        {
+            orderDateDisplay = "N/A";
+        }
+    }
 }
 
 <video autoplay muted loop playsinline id="background-video"
@@ -32,19 +57,19 @@
                 <tbody>
                     <tr>
                         <td>Order ID</td>
-                        <td>@Model.RowKey</td>
+                        <td>@(Model?.RowKey ?? "N/A")</td>
                     </tr>
                     <tr>
                         <td>Customer</td>
-                        <td>@ViewBag.CustomerName</td>
+                        <td>@customerName</td>
                     </tr>
                     <tr>
                         <td>Product</td>
-                        <td>@ViewBag.ProductName</td>
+                        <td>@productName</td>
                     </tr>
                     <tr>
                         <td>Order Date</td>
-                        <td>@Model.OrderDateUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@orderDateDisplay</td>
                     </tr>
                 </tbody>
             </table>
@@ -52,7 +77,8 @@
 
         <div class="d-flex gap-2 mt-3">
             <form asp-action="Delete" method="post">
-                <input type="hidden" name="id" value="@Model.RowKey" />
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@(Model?.RowKey ?? "")" />
                 <button type="submit" class="btn btn-dark btn-lg">Delete</button>
             </form>
             <a class="btn btn-dark btn-lg" asp-action="Index">Cancel</a>

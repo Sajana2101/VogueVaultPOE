@@ -2,7 +2,7 @@
 using Azure.Data.Tables;
 using System.ComponentModel.DataAnnotations;
 
-namespace CircuitCentralPOE.Models
+namespace CircuitCentralPOE.Functions.Models
 {
     public class ProductEntity : ITableEntity
     {

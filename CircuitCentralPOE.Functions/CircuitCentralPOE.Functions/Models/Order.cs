@@ -1,7 +1,7 @@
 ﻿using Azure;
 using Azure.Data.Tables;
 
-namespace CircuitCentralPOE.Models
+namespace CircuitCentralPOE.Functions.Models
 {
     public class OrderEntity : ITableEntity
     {

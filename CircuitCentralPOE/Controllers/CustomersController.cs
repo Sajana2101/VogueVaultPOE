@@ -1,44 +1,35 @@
-﻿using Azure;
-using Azure.Data.Tables;
+﻿using Microsoft.AspNetCore.Mvc;
+using ClassLibraryCircuitCentral.Models;
+using CircuitCentralPOE.Services;
 using CircuitCentralPOE.Models;
-using Microsoft.AspNetCore.Mvc;
-using System.Linq;
-using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace CircuitCentralPOE.Controllers
 {
     public class CustomersController : Controller
     {
-        private readonly TableClient _tableClient;
+        private readonly TableService _tableService;
+        private readonly ILogger<CustomersController> _logger;
 
-        public CustomersController(TableService tableService, IConfiguration configuration)
+        public CustomersController(TableService tableService, ILogger<CustomersController> logger)
         {
-            _tableClient = tableService.GetTableClient("Customers");
-            _tableClient.CreateIfNotExists();
+            _tableService = tableService;
+            _logger = logger;
         }
 
         // GET: Customers
-        public IActionResult Index()
+        public async Task<IActionResult> Index()
         {
-            var customers = _tableClient.Query<CustomerEntity>().ToList();
-            return View(customers);
-        }
-
-        // GET: Customers/Details/5
-        public IActionResult Details(string id)
-        {
-            if (id == null)
+            try
             {
-                return NotFound();
+                var customers = await _tableService.GetCustomersAsync();
+                return View(customers);
             }
-
-            var customer = _tableClient.GetEntity<CustomerEntity>("CUSTOMER", id).Value;
-            if (customer == null)
+            catch (Exception ex)
             {
-                return NotFound();
+                _logger.LogError(ex, "Error fetching customers for Index");
+                return View("Error", new ErrorViewModel { RequestId = HttpContext.TraceIdentifier });
             }
-
-            return View(customer);
         }
 
         // GET: Customers/Create
@@ -50,66 +41,54 @@ namespace CircuitCentralPOE.Controllers
         // POST: Customers/Create
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult Create([Bind("Name,Email,PhoneNumber")] CustomerEntity customer)
+        public async Task<IActionResult> Create(CustomerEntity customer)
         {
             if (ModelState.IsValid)
             {
-                customer.PartitionKey = "CUSTOMER";
-                _tableClient.AddEntity(customer);
+                await _tableService.CreateCustomerAsync(customer);
                 return RedirectToAction(nameof(Index));
             }
             return View(customer);
         }
 
         // GET: Customers/Edit/5
-        public IActionResult Edit(string id)
+        public async Task<IActionResult> Edit(string id)
         {
-            if (id == null)
-            {
+            if (string.IsNullOrEmpty(id))
                 return NotFound();
-            }
 
-            var customer = _tableClient.GetEntity<CustomerEntity>("CUSTOMER", id).Value;
+            var customer = await _tableService.GetCustomerByIdAsync(id);
             if (customer == null)
-            {
                 return NotFound();
-            }
 
             return View(customer);
         }
 
+        // POST: Customers/Edit/5
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult Edit(string id, [Bind("RowKey,PartitionKey,Name,Email,PhoneNumber")] CustomerEntity customer)
+        public async Task<IActionResult> Edit(string id, CustomerEntity customer)
         {
             if (id != customer.RowKey)
-            {
                 return NotFound();
-            }
 
             if (ModelState.IsValid)
             {
-                customer.PartitionKey = "CUSTOMER"; 
-                _tableClient.UpdateEntity(customer, ETag.All, TableUpdateMode.Replace);
+                await _tableService.UpdateCustomerAsync(customer);
                 return RedirectToAction(nameof(Index));
             }
             return View(customer);
         }
 
-
         // GET: Customers/Delete/5
-        public IActionResult Delete(string id)
+        public async Task<IActionResult> Delete(string id)
         {
-            if (id == null)
-            {
+            if (string.IsNullOrEmpty(id))
                 return NotFound();
-            }
 
-            var customer = _tableClient.GetEntity<CustomerEntity>("CUSTOMER", id).Value;
+            var customer = await _tableService.GetCustomerByIdAsync(id);
             if (customer == null)
-            {
                 return NotFound();
-            }
 
             return View(customer);
         }
@@ -117,10 +96,23 @@ namespace CircuitCentralPOE.Controllers
         // POST: Customers/Delete/5
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
-        public IActionResult DeleteConfirmed(string id)
+        public async Task<IActionResult> DeleteConfirmed(string id)
         {
-            _tableClient.DeleteEntity("CUSTOMER", id);
+            await _tableService.DeleteCustomerAsync(id);
             return RedirectToAction(nameof(Index));
+        }
+
+        // GET: Customers/Details/5
+        public async Task<IActionResult> Details(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+                return NotFound();
+
+            var customer = await _tableService.GetCustomerByIdAsync(id);
+            if (customer == null)
+                return NotFound();
+
+            return View(customer);
         }
     }
 }

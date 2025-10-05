@@ -1,182 +1,197 @@
-﻿using CircuitCentralPOE.Models;
-using Azure;
-using Azure.Data.Tables;
+﻿using CircuitCentralPOE.Services;
+using ClassLibraryCircuitCentral.Models;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
+using System.Linq;
+using System.Collections.Generic;
 
-public class OrdersController : Controller
+namespace CircuitCentralPOE.Controllers
 {
-    private readonly TableService _tableService;
-    private readonly QueueService _queueService;
-
-    private const string OrdersTable = "Orders";
-    private const string CustomersTable = "Customers";
-    private const string ProductsTable = "Products";
-
-    public OrdersController(TableService tableService, QueueService queueService)
+    public class OrdersController : Controller
     {
-        _tableService = tableService;
-        _queueService = queueService;
-    }
+        private readonly TableService _tableService;
+        private readonly ILogger<OrdersController> _logger;
 
-    public IActionResult Index()
-    {
-        var table = _tableService.GetTableClient(OrdersTable);
-
-        var orders = table.Query<OrderEntity>(o => o.PartitionKey == "Orders").ToList();
-
-        ViewBag.Customers = GetCustomerDictionary();
-        ViewBag.Products = GetProductDictionary();
-
-        return View(orders);
-    }
-
-    public IActionResult Details(string id)
-    {
-        if (string.IsNullOrEmpty(id)) return RedirectToAction(nameof(Index));
-
-        var table = _tableService.GetTableClient(OrdersTable);
-        if (!table.GetEntityIfExists<OrderEntity>("Orders", id, out var entity))
-            return RedirectToAction(nameof(Index));
-
-        ViewBag.CustomerName = GetCustomerDictionary().GetValueOrDefault(entity.CustomerId, entity.CustomerId);
-        ViewBag.ProductName = GetProductDictionary().GetValueOrDefault(entity.ProductId, entity.ProductId);
-
-        return View(entity);
-    }
-
-    public IActionResult Create()
-    {
-        PopulateDropdowns();
-        return View();
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(OrderEntity model)
-    {
-        if (!ModelState.IsValid || string.IsNullOrEmpty(model.CustomerId) || string.IsNullOrEmpty(model.ProductId))
+        public OrdersController(TableService tableService, ILogger<OrdersController> logger)
         {
-            PopulateDropdowns();
-            return View(model);
+            _tableService = tableService;
+            _logger = logger;
         }
 
-        var table = _tableService.GetTableClient(OrdersTable);
-        model.PartitionKey = "Orders";
-        model.RowKey = Guid.NewGuid().ToString();
-        model.OrderDateUtc = DateTime.UtcNow;
-
-        await table.AddEntityAsync(model);
-        await _queueService.EnqueueMessageAsync($"Order Created: {model.CustomerId} -> {model.ProductId}");
-
-        TempData["Message"] = "Order created successfully!";
-        return RedirectToAction(nameof(Index));
-    }
-
-    public IActionResult Edit(string id)
-    {
-        if (string.IsNullOrEmpty(id)) return RedirectToAction(nameof(Index));
-
-        var table = _tableService.GetTableClient(OrdersTable);
-        if (!table.GetEntityIfExists<OrderEntity>("Orders", id, out var entity))
-            return RedirectToAction(nameof(Index));
-
-        PopulateDropdowns();
-        return View(entity);
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(OrderEntity model)
-    {
-        if (!ModelState.IsValid)
+        // GET: Orders
+        public async Task<IActionResult> Index()
         {
-            PopulateDropdowns();
-            return View(model);
+            try
+            {
+                var orders = await _tableService.GetOrdersAsync();
+
+                // Use SelectListItem for lookup in view
+                ViewBag.Customers = await _tableService.GetCustomerSelectListAsync();
+                ViewBag.Products = await _tableService.GetProductSelectListAsync();
+
+                return View(orders);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error fetching orders for Index");
+                return View("Error");
+            }
         }
 
-        var table = _tableService.GetTableClient(OrdersTable);
-        await table.UpsertEntityAsync(model);
-
-        TempData["Message"] = "Order updated successfully!";
-        return RedirectToAction(nameof(Index));
-    }
-
-    public IActionResult Delete(string id)
-    {
-        if (string.IsNullOrEmpty(id)) return RedirectToAction(nameof(Index));
-
-        var table = _tableService.GetTableClient(OrdersTable);
-        if (!table.GetEntityIfExists<OrderEntity>("Orders", id, out var entity))
-            return RedirectToAction(nameof(Index));
-
-        ViewBag.CustomerName = GetCustomerDictionary().GetValueOrDefault(entity.CustomerId, entity.CustomerId);
-        ViewBag.ProductName = GetProductDictionary().GetValueOrDefault(entity.ProductId, entity.ProductId);
-
-        return View(entity);
-    }
-
-    [HttpPost, ActionName("Delete")]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteConfirmed(string id)
-    {
-        if (string.IsNullOrEmpty(id))
+        // GET: Orders/Details/5
+        public async Task<IActionResult> Details(string id)
         {
-            TempData["Error"] = "Delete failed: id is null";
-            return RedirectToAction(nameof(Index));
+            if (string.IsNullOrEmpty(id)) return NotFound();
+
+            try
+            {
+                var order = await _tableService.GetOrderByIdAsync(id);
+                if (order == null) return NotFound();
+
+                var customer = await _tableService.GetCustomerByIdAsync(order.CustomerId ?? "");
+                var product = await _tableService.GetProductByIdAsync(order.ProductId ?? "");
+
+                ViewBag.CustomerName = customer?.Name ?? "Unknown";
+                ViewBag.ProductName = product?.Name ?? "Unknown";
+
+                return View(order);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error fetching order {OrderId} for Details", id);
+                return View("Error");
+            }
         }
 
-        var table = _tableService.GetTableClient(OrdersTable);
-
-        await table.DeleteEntityAsync("Orders", id);
-
-        TempData["Message"] = "Order deleted successfully!";
-        return RedirectToAction(nameof(Index));
-    }
-
-
-    // Method to populate dropdowns via tables
-    private void PopulateDropdowns()
-    {
-        ViewBag.CustomerList = new SelectList(GetCustomerDictionary(), "Key", "Value");
-        ViewBag.ProductList = new SelectList(GetProductDictionary(), "Key", "Value");
-    }
-
-    private Dictionary<string, string> GetCustomerDictionary()
-    {
-        var table = _tableService.GetTableClient(CustomersTable);
-        return table.Query<CustomerEntity>(c => c.PartitionKey == "CUSTOMER")
-                    .ToDictionary(e => e.RowKey, e => e.Name ?? e.RowKey);
-    }
-
-    private Dictionary<string, string> GetProductDictionary()
-    {
-        var table = _tableService.GetTableClient(ProductsTable);
-        return table.Query<ProductEntity>(p => p.PartitionKey == "PRODUCT")
-                    .ToDictionary(e => e.RowKey, e => e.Name ?? e.RowKey);
-    }
-}
-
-// Extension method to safely get an entity
-public static class TableClientExtensions
-{
-    public static bool GetEntityIfExists<T>(this TableClient table, string partitionKey, string rowKey, out T entity)
-        where T : class, ITableEntity, new()
-    {
-        try
+        // GET: Orders/Create
+        public async Task<IActionResult> Create()
         {
-            var response = table.GetEntity<T>(partitionKey, rowKey);
-            entity = response.Value;
-            return true;
+            ViewBag.CustomerList = await _tableService.GetCustomerSelectListAsync();
+            ViewBag.ProductList = await _tableService.GetProductSelectListAsync();
+            return View();
         }
-        catch (RequestFailedException ex) when (ex.Status == 404)
+
+        // POST: Orders/Create
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(OrderEntity order)
         {
-            entity = null;
-            return false;
+            if (!ModelState.IsValid)
+            {
+                ViewBag.CustomerList = await _tableService.GetCustomerSelectListAsync();
+                ViewBag.ProductList = await _tableService.GetProductSelectListAsync();
+                return View(order);
+            }
+
+            try
+            {
+                order.PartitionKey = "ORDER";
+                order.RowKey = Guid.NewGuid().ToString("n");
+                order.OrderDateUtc = DateTime.UtcNow;
+
+                await _tableService.CreateOrderAsync(order);
+                await _tableService.EnqueueOrderAsync(order);
+
+                TempData["Message"] = "Order created successfully!";
+                return RedirectToAction(nameof(Index));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error creating order");
+                ModelState.AddModelError("", "Failed to create order. Try again.");
+                ViewBag.CustomerList = await _tableService.GetCustomerSelectListAsync();
+                ViewBag.ProductList = await _tableService.GetProductSelectListAsync();
+                return View(order);
+            }
+        }
+
+        // GET: Orders/Edit/5
+        public async Task<IActionResult> Edit(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return NotFound();
+
+            var order = await _tableService.GetOrderByIdAsync(id);
+            if (order == null) return NotFound();
+
+            ViewBag.CustomerList = await _tableService.GetCustomerSelectListAsync();
+            ViewBag.ProductList = await _tableService.GetProductSelectListAsync();
+            return View(order);
+        }
+
+        // POST: Orders/Edit/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Edit(string id, OrderEntity order)
+        {
+            if (id != order.RowKey) return NotFound();
+
+            if (!ModelState.IsValid)
+            {
+                ViewBag.CustomerList = await _tableService.GetCustomerSelectListAsync();
+                ViewBag.ProductList = await _tableService.GetProductSelectListAsync();
+                return View(order);
+            }
+
+            try
+            {
+                await _tableService.UpdateOrderAsync(order);
+                TempData["Message"] = "Order updated successfully!";
+                return RedirectToAction(nameof(Index));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error updating order {OrderId}", id);
+                ModelState.AddModelError("", "Failed to update order.");
+                ViewBag.CustomerList = await _tableService.GetCustomerSelectListAsync();
+                ViewBag.ProductList = await _tableService.GetProductSelectListAsync();
+                return View(order);
+            }
+        }
+
+        // GET: Orders/Delete/5
+        public async Task<IActionResult> Delete(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return NotFound();
+
+            try
+            {
+                var order = await _tableService.GetOrderByIdAsync(id);
+                if (order == null) return NotFound();
+
+                var customer = await _tableService.GetCustomerByIdAsync(order.CustomerId ?? "");
+                var product = await _tableService.GetProductByIdAsync(order.ProductId ?? "");
+
+                ViewBag.CustomerName = customer?.Name ?? "Unknown";
+                ViewBag.ProductName = product?.Name ?? "Unknown";
+
+                return View(order);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error preparing Delete view for order {OrderId}", id);
+                return View("Error");
+            }
+        }
+
+        // POST: Orders/Delete/5
+        [HttpPost, ActionName("Delete")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteConfirmed(string id)
+        {
+            try
+            {
+                await _tableService.DeleteOrderAsync(id);
+                TempData["Message"] = "Order deleted successfully!";
+                return RedirectToAction(nameof(Index));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error deleting order {OrderId}", id);
+                return View("Error");
+            }
         }
     }
 }

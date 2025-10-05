@@ -1,24 +1,19 @@
-using Azure.Data.Tables;
-using CircuitCentralPOE.Models;
+using CircuitCentralPOE.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Configuration;
+using System.Threading.Tasks;
 
 public class HomeController : Controller
 {
-    private readonly TableClient _tableClient;
+    private readonly TableService _tableService;
 
-    public HomeController(IConfiguration configuration)
+    public HomeController(TableService tableService)
     {
-        string conn = configuration["AzureStorage:ConnectionString"];
-        var tableService = new TableService(conn);
-        _tableClient = tableService.GetTableClient("Products");
-        _tableClient.CreateIfNotExists();
+        _tableService = tableService;
     }
 
-    public IActionResult Index()
+    public async Task<IActionResult> Index()
     {
-        //Products to display on homepage
-        var products = _tableClient.Query<ProductEntity>(x => x.PartitionKey == "PRODUCT").ToList();
+        var products = await _tableService.GetProductsAsync();
         return View(products);
     }
 }

@@ -1,4 +1,4 @@
-﻿@model CircuitCentralPOE.Models.OrderEntity
+﻿@model ClassLibraryCircuitCentral.Models.OrderEntity
 
 @{
     ViewData["Title"] = "Edit Order";
@@ -19,11 +19,11 @@
         <div class="card-body text-white">
 
             <form asp-action="Edit" method="post">
-                @*Hidden keys to identify the order*@
+                <!-- Hidden Keys -->
                 <input type="hidden" asp-for="PartitionKey" />
                 <input type="hidden" asp-for="RowKey" />
 
-                @*Dropdown selection*@
+                <!-- Customer Dropdown -->
                 <div class="form-group mb-3">
                     <label asp-for="CustomerId" class="form-label"></label>
                     <select asp-for="CustomerId" class="form-control" asp-items="ViewBag.CustomerList">
@@ -32,6 +32,7 @@
                     <span asp-validation-for="CustomerId" class="text-danger"></span>
                 </div>
 
+                <!-- Product Dropdown -->
                 <div class="form-group mb-3">
                     <label asp-for="ProductId" class="form-label"></label>
                     <select asp-for="ProductId" class="form-control" asp-items="ViewBag.ProductList">
@@ -40,6 +41,7 @@
                     <span asp-validation-for="ProductId" class="text-danger"></span>
                 </div>
 
+                <!-- Buttons -->
                 <div class="mt-3 d-flex flex-wrap gap-2">
                     <button type="submit" class="btn btn-dark btn-lg">Save</button>
                     <a class="btn btn-dark btn-lg" asp-action="Index">Cancel</a>

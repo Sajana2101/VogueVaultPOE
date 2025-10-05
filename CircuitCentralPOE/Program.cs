@@ -1,21 +1,23 @@
+using CircuitCentralPOE.Services;
+
 var builder = WebApplication.CreateBuilder(args);
+var configuration = builder.Configuration;
 
-var connectionString = builder.Configuration["AzureStorage:ConnectionString"];
-var blobContainerName = builder.Configuration["AzureStorage:BlobContainerName"];
-var queueName = builder.Configuration["AzureStorage:QueueName"];
-var fileShareName = builder.Configuration["AzureStorage:FileShareName"];
+// Register typed HttpClient-backed services that require HttpClient + IConfiguration
+builder.Services.AddHttpClient<TableService>()
+    .AddTypedClient((client, sp) => new TableService(client, sp.GetRequiredService<IConfiguration>()));
 
-builder.Services.AddSingleton<TableService>(sp =>
-    new TableService(connectionString));
+builder.Services.AddHttpClient<BlobService>()
+    .AddTypedClient((client, sp) => new BlobService(client, sp.GetRequiredService<IConfiguration>()));
 
-builder.Services.AddSingleton<BlobService>(sp =>
-    new BlobService(connectionString, blobContainerName));
-
-builder.Services.AddSingleton<QueueService>(sp =>
-    new QueueService(connectionString, queueName));
-
-builder.Services.AddSingleton<FileShareService>(sp =>
-    new FileShareService(connectionString, fileShareName));
+// FileShareService registration - only if configuration present
+var connectionString = configuration["AzureStorage:ConnectionString"] ?? configuration["AzureStorageConnectionString"];
+var fileShareName = configuration["AzureStorage:FileShareName"];
+if (!string.IsNullOrWhiteSpace(connectionString) && !string.IsNullOrWhiteSpace(fileShareName))
+{
+    // Assumes FileShareService exists in your solution - register if you have it.
+    builder.Services.AddSingleton<FileShareService>(sp => new FileShareService(connectionString, fileShareName));
+}
 
 // Add MVC
 builder.Services.AddControllersWithViews();
@@ -30,14 +32,12 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseStaticFiles();   // serve wwwroot
 app.UseRouting();
 app.UseAuthorization();
 
-app.MapStaticAssets();
-
 app.MapControllerRoute(
     name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}")
-    .WithStaticAssets();
+    pattern: "{controller=Home}/{action=Index}/{id?}");
 
 app.Run();

@@ -1,244 +1,204 @@
-﻿using System;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
-using Azure.Data.Tables;
-using CircuitCentralPOE.Models;
-using Microsoft.AspNetCore.Http;
+﻿using CircuitCentralPOE.Services;
+using ClassLibraryCircuitCentral.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.Http;
+using System;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using System.IO;
 
-public class ProductsController : Controller
+namespace CircuitCentralPOE.Controllers
 {
-    private const string Partition = "PRODUCT";
-
-    private readonly TableClient _tableClient;
-    private readonly BlobService _blobService;
-    private readonly QueueService _queueService;
-
-    public ProductsController(IConfiguration configuration)
+    public class ProductsController : Controller
     {
-        string conn = configuration["AzureStorage:ConnectionString"];
+        private const string Partition = "PRODUCT";
 
-        var tableService = new TableService(conn);
-        _tableClient = tableService.GetTableClient("Products");
-        _tableClient.CreateIfNotExists();
+        private readonly TableService _tableService;
+        private readonly BlobService _blobService;
+        private readonly ILogger<ProductsController> _logger;
 
-        _blobService = new BlobService(conn, configuration["AzureStorage:BlobContainerName"]);
-        _queueService = new QueueService(conn, configuration["AzureStorage:QueueName"]);
-    }
-
-    private string GetUniqueFileName(string fileName)
-    {
-        foreach (var c in Path.GetInvalidFileNameChars()) fileName = fileName.Replace(c, '_');
-        return $"{Guid.NewGuid()}_{fileName}";
-    }
-
-    // GET: Products
-    // Contains search bar filtering 
-    public IActionResult Index(string? search, double? minPrice, double? maxPrice)
-    {
-        var query = _tableClient.Query<ProductEntity>(x => x.PartitionKey == Partition).ToList();
-
-        // Search by name
-        if (!string.IsNullOrWhiteSpace(search))
+        public ProductsController(TableService tableService, BlobService blobService, ILogger<ProductsController> logger)
         {
-            query = query
-                .Where(p => !string.IsNullOrEmpty(p.Name) &&
-                            p.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            _tableService = tableService;   // Calls Table Functions
+            _blobService = blobService;     // Calls Blob Functions
+            _logger = logger;
         }
 
-        // Filter by min price
-        if (minPrice.HasValue)
+        // GET: Products
+        public async Task<IActionResult> Index(string? search, double? minPrice, double? maxPrice)
         {
-            query = query
-                .Where(p => p.Price >= minPrice.Value)
-                .ToList();
+            var products = await _tableService.GetProductsAsync();
+
+            if (!string.IsNullOrWhiteSpace(search))
+                products = products.FindAll(p => !string.IsNullOrEmpty(p.Name) &&
+                                                 p.Name.Contains(search, StringComparison.OrdinalIgnoreCase));
+
+            if (minPrice.HasValue)
+                products = products.FindAll(p => p.Price >= minPrice.Value);
+
+            if (maxPrice.HasValue)
+                products = products.FindAll(p => p.Price <= maxPrice.Value);
+
+            return View(products);
         }
 
-        // Filter by max price
-        if (maxPrice.HasValue)
+        // GET: Products/Details/5
+        public async Task<IActionResult> Details(string id)
         {
-            query = query
-                .Where(p => p.Price <= maxPrice.Value)
-                .ToList();
-        }
+            if (string.IsNullOrWhiteSpace(id)) return NotFound();
 
-        return View(query);
-    }
+            var product = await _tableService.GetProductByIdAsync(id);
+            if (product == null) return NotFound();
 
-
-
-    // GET: Products/Details/5
-    public IActionResult Details(string id)
-    {
-        if (string.IsNullOrWhiteSpace(id)) return NotFound();
-
-        var resp = _tableClient.GetEntityIfExists<ProductEntity>(Partition, id);
-        if (!resp.HasValue) return NotFound();
-
-        return View(resp.Value);
-    }
-
-    // GET: Products/Create
-    public IActionResult Create() => View();
-
-    // POST: Products/Create
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(ProductEntity product, IFormFile? imageFile)
-    {
-        if (!ModelState.IsValid) return View(product);
-
-        product.PartitionKey = Partition;
-        product.RowKey ??= Guid.NewGuid().ToString("N");
-
-        if (imageFile != null && imageFile.Length > 0)
-        {
-            using var stream = imageFile.OpenReadStream();
-            string uniqueName = GetUniqueFileName(imageFile.FileName);
-            product.ImageBlobUrl = await _blobService.UploadAsync(uniqueName, stream);
-        }
-
-        await _tableClient.AddEntityAsync(product);
-
-        string queueMessageCreate = $"Created Product: {product.Name}, Id: {product.RowKey}";
-        await _queueService.EnqueueMessageAsync(queueMessageCreate);
-
-        return RedirectToAction(nameof(Index));
-    }
-
-    // GET: Products/Edit/5
-    public IActionResult Edit(string id)
-    {
-        if (string.IsNullOrWhiteSpace(id)) return NotFound();
-
-        var resp = _tableClient.GetEntityIfExists<ProductEntity>(Partition, id);
-        if (!resp.HasValue) return NotFound();
-
-        return View(resp.Value);
-    }
-
-    // POST: Products/Edit/5
-    // Allow user to not upload an image when product is edited
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(string id, ProductEntity product, IFormFile? imageFile)
-    {
-        if (string.IsNullOrWhiteSpace(id))
-            return NotFound();
-
-        // Fetch existing product
-        var existingResp = _tableClient.GetEntityIfExists<ProductEntity>(Partition, id);
-        if (!existingResp.HasValue) return NotFound();
-        var existing = existingResp.Value;
-
-        product.PartitionKey = existing.PartitionKey;
-        product.RowKey = existing.RowKey;
-
-        // Keep existing image
-        if ((imageFile == null || imageFile.Length == 0) && !string.IsNullOrEmpty(existing.ImageBlobUrl))
-        {
-            product.ImageBlobUrl = existing.ImageBlobUrl;
-        }
-
-        //Capture errors
-        if (ModelState.Any(kvp => kvp.Value.Errors.Count > 0))
-        {
-            var ms = ModelState
-                .Where(kvp => kvp.Value.Errors.Count > 0)
-                .Select(kvp => new {
-                    Key = kvp.Key,
-                    Errors = kvp.Value.Errors.Select(e => e.ErrorMessage ?? e.Exception?.Message ?? "(no message)").ToArray()
-                })
-                .ToList();
-
-            TempData["ModelStateDebug"] = string.Join(" || ", ms.Select(m => $"{m.Key}: {string.Join("; ", m.Errors)}"));
-        }
-
-        // Remove any image-related ModelState entries that could be causing 'image required'
-        var imageRelatedKeys = ModelState.Keys
-            .Where(k => !string.IsNullOrEmpty(k) && k.IndexOf("image", StringComparison.OrdinalIgnoreCase) >= 0)
-            .ToList();
-
-        foreach (var key in imageRelatedKeys)
-        {
-            ModelState.Remove(key);
-        }
-
-        // Validation
-        if (string.IsNullOrWhiteSpace(product.Name))
-            ModelState.AddModelError(nameof(product.Name), "Name is required");
-
-        if (product.Price <= 0)
-            ModelState.AddModelError(nameof(product.Price), "Price must be greater than 0");
-
-        if (!ModelState.IsValid)
-        {
-            ViewBag.ModelStateDebug = TempData["ModelStateDebug"] ?? "(no previous modelstate errors)";
             return View(product);
         }
 
-        // Apply updates to existing and save
-        existing.Name = product.Name;
-        existing.Price = product.Price;
-
-        if (imageFile != null && imageFile.Length > 0)
+        // GET: Products/Create
+        public async Task<IActionResult> Create()
         {
-            if (!string.IsNullOrEmpty(existing.ImageBlobUrl))
-                await _blobService.DeleteAsync(existing.ImageBlobUrl);
-
-            using var stream = imageFile.OpenReadStream();
-            string uniqueName = GetUniqueFileName(imageFile.FileName);
-            existing.ImageBlobUrl = await _blobService.UploadAsync(uniqueName, stream);
-
-            string queueMessage = $"Replaced Image: {uniqueName}, Url: {existing.ImageBlobUrl}";
-            await _queueService.EnqueueMessageAsync(queueMessage);
-        }
-        else
-        {
-            // If no image replaced, send an update message for other fields
-            string queueMessage = $"Updated Product (no image change): {existing.Name}, Id: {existing.RowKey}";
-            await _queueService.EnqueueMessageAsync(queueMessage);
+            ViewBag.Products = await _tableService.GetProductSelectListAsync();
+            return View();
         }
 
-        await _tableClient.UpdateEntityAsync(existing, existing.ETag, TableUpdateMode.Replace);
+        // POST: Products/Create
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(ProductEntity product, IFormFile? imageFile)
+        {
+            if (!ModelState.IsValid) return View(product);
 
-        return RedirectToAction(nameof(Index));
-    }
+            product.PartitionKey = Partition;
+            product.RowKey ??= Guid.NewGuid().ToString("N");
 
-    // GET: Products/Delete/5
-    public IActionResult Delete(string id)
-    {
-        if (string.IsNullOrWhiteSpace(id)) return NotFound();
+            if (imageFile != null && imageFile.Length > 0)
+            {
+                try
+                {
+                    product.ImageBlobUrl = await _blobService.UploadAsync(imageFile);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error uploading image in Create");
+                    ModelState.AddModelError("", "Failed to upload image.");
+                    return View(product);
+                }
+            }
 
-        var resp = _tableClient.GetEntityIfExists<ProductEntity>(Partition, id);
-        if (!resp.HasValue) return NotFound();
+            await _tableService.CreateProductAsync(product);               // Call Table Function
 
-        return View(resp.Value);
-    }
+            return RedirectToAction(nameof(Index));
+        }
 
-    // POST: Products/Delete/5
-    [HttpPost, ActionName("Delete")]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteConfirmed(string id)
-    {
-        if (string.IsNullOrWhiteSpace(id)) return NotFound();
+        // GET: Products/Edit/5
+        public async Task<IActionResult> Edit(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return NotFound();
 
-        var resp = _tableClient.GetEntityIfExists<ProductEntity>(Partition, id);
-        if (!resp.HasValue) return NotFound();
+            var product = await _tableService.GetProductByIdAsync(id);
+            if (product == null) return NotFound();
 
-        var product = resp.Value;
+            return View(product);
+        }
 
-        if (!string.IsNullOrEmpty(product.ImageBlobUrl))
-            await _blobService.DeleteAsync(product.ImageBlobUrl);
+        // POST: Products/Edit/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Edit(string id, ProductEntity product, IFormFile? imageFile)
+        {
+            if (id != product.RowKey) return NotFound();
+            if (!ModelState.IsValid) return View(product);
 
-        await _tableClient.DeleteEntityAsync(Partition, id);
+            var existing = await _tableService.GetProductByIdAsync(id);
+            if (existing == null) return NotFound();
 
-        string queueMessage = $"Deleted Product: {product.Name}, Id: {product.RowKey}";
-        await _queueService.EnqueueMessageAsync(queueMessage);
+            product.PartitionKey = existing.PartitionKey;
+            product.RowKey = existing.RowKey;
 
-        return RedirectToAction(nameof(Index));
+            // Handle image update
+            if (imageFile != null && imageFile.Length > 0)
+            {
+                // delete old blob if present
+                if (!string.IsNullOrEmpty(existing.ImageBlobUrl))
+                {
+                    try
+                    {
+                        string oldName = GetBlobNameFromUrl(existing.ImageBlobUrl);
+                        if (!string.IsNullOrEmpty(oldName))
+                        {
+                            await _blobService.DeleteAsync(oldName);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Failed to delete old blob for product {ProductId}", id);
+                    }
+                }
+
+                product.ImageBlobUrl = await _blobService.UploadAsync(imageFile);
+            }
+            else
+            {
+                product.ImageBlobUrl = existing.ImageBlobUrl;
+            }
+
+            await _tableService.UpdateProductAsync(product);               // Call Table Function
+
+            return RedirectToAction(nameof(Index));
+        }
+
+        // GET: Products/Delete/5
+        public async Task<IActionResult> Delete(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return NotFound();
+
+            var product = await _tableService.GetProductByIdAsync(id);
+            if (product == null) return NotFound();
+
+            return View(product);
+        }
+
+        // POST: Products/Delete/5
+        [HttpPost, ActionName("Delete")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteConfirmed(string id)
+        {
+            var product = await _tableService.GetProductByIdAsync(id);
+            if (product == null) return NotFound();
+
+            if (!string.IsNullOrEmpty(product.ImageBlobUrl))
+            {
+                try
+                {
+                    string name = GetBlobNameFromUrl(product.ImageBlobUrl);
+                    if (!string.IsNullOrEmpty(name))
+                        await _blobService.DeleteAsync(name);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to delete blob during product delete for {ProductId}", id);
+                }
+            }
+
+            await _tableService.DeleteProductAsync(id);                    // Call Table Function
+
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Helper to safely pull blob name from a function URL or raw blob name
+        private string GetBlobNameFromUrl(string urlOrName)
+        {
+            if (string.IsNullOrWhiteSpace(urlOrName)) return string.Empty;
+
+            // If it's a full URL, try parse and get local path filename
+            if (Uri.TryCreate(urlOrName, UriKind.Absolute, out var uri))
+            {
+                var localPath = uri.LocalPath;
+                var filename = Path.GetFileName(localPath);
+                return string.IsNullOrEmpty(filename) ? string.Empty : Uri.UnescapeDataString(filename);
+            }
+
+            // Not a URL => maybe it's already a blob name
+            return urlOrName;
+        }
     }
 }

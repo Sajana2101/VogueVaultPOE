@@ -1,7 +1,10 @@
-﻿@model CircuitCentralPOE.Models.OrderEntity
+﻿@model ClassLibraryCircuitCentral.Models.OrderEntity
+@using Microsoft.AspNetCore.Mvc.Rendering
 
 @{
     ViewData["Title"] = "Create Order";
+    var customers = (ViewBag.Customers as IEnumerable<SelectListItem>) ?? Enumerable.Empty<SelectListItem>();
+    var products = (ViewBag.Products as IEnumerable<SelectListItem>) ?? Enumerable.Empty<SelectListItem>();
 }
 
 <video autoplay muted loop playsinline id="background-video"
@@ -15,26 +18,20 @@
 
     <div class="form-container shadow-sm rounded p-4" style="background-color: rgba(0,0,0,0.7);">
         <form asp-action="Create" method="post">
+            @Html.AntiForgeryToken()
+
             <div class="mb-3 text-white">
                 <label asp-for="CustomerId" class="form-label"></label>
-                <select asp-for="CustomerId" class="form-select">
+                <select asp-for="CustomerId" class="form-select" asp-items="@(customers)">
                     <option value="">-- Select Customer --</option>
-                    @foreach (var customer in ViewBag.CustomerList)
-                    {
-                        <option value="@customer.Value">@customer.Text</option>
-                    }
                 </select>
                 <span asp-validation-for="CustomerId" class="text-danger"></span>
             </div>
 
             <div class="mb-3 text-white">
                 <label asp-for="ProductId" class="form-label"></label>
-                <select asp-for="ProductId" class="form-select">
+                <select asp-for="ProductId" class="form-select" asp-items="@(products)">
                     <option value="">-- Select Product --</option>
-                    @foreach (var product in ViewBag.ProductList)
-                    {
-                        <option value="@product.Value">@product.Text</option>
-                    }
                 </select>
                 <span asp-validation-for="ProductId" class="text-danger"></span>
             </div>
@@ -57,7 +54,7 @@
         border: none;
     }
 
-        .form-select:focus, .form-control:focus {
-            box-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
-        }
+    .form-select:focus, .form-control:focus {
+        box-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
+    }
 </style>
